@@ -10,8 +10,11 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { cn } from '@/lib/utils'
 import type { CatalogProduct } from '@shared/config/newProducts'
+import {
+  productImageUrlFromUploadResponse,
+  useUploadProductImageMutation,
+} from '@shared/api/marketplaceApi'
 
 const textareaClass =
   'flex min-h-[88px] w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm transition-[all] duration-200 placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-50'
@@ -21,7 +24,7 @@ export type SellerAddedProductRow = CatalogProduct & { stock: number }
 type SellerProductCreateDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onCreate: (row: SellerAddedProductRow) => void
+  onCreate: (row: SellerAddedProductRow) => void | Promise<void>
 }
 
 export function SellerProductCreateDialog({
@@ -31,39 +34,54 @@ export function SellerProductCreateDialog({
 }: SellerProductCreateDialogProps) {
   const formId = useId()
   const [title, setTitle] = useState('')
-  const [image, setImage] = useState('')
+  const [imageFile, setImageFile] = useState<File | null>(null)
+  const [objectPreviewUrl, setObjectPreviewUrl] = useState<string | null>(null)
   const [description, setDescription] = useState('')
-  const [longDescription, setLongDescription] = useState('')
   const [priceInput, setPriceInput] = useState('')
   const [stockInput, setStockInput] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [uploadProductImage, { isLoading: uploading }] =
+    useUploadProductImageMutation()
 
+  /* eslint-disable react-hooks/set-state-in-effect -- сброс формы при открытии диалога */
   useEffect(() => {
     if (!open) return
     setTitle('')
-    setImage('')
+    setImageFile(null)
     setDescription('')
-    setLongDescription('')
     setPriceInput('')
     setStockInput('')
     setError(null)
   }, [open])
 
-  const handleSubmit = (e: FormEvent) => {
+  useEffect(() => {
+    if (!imageFile) {
+      setObjectPreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev)
+        return null
+      })
+      return
+    }
+    const url = URL.createObjectURL(imageFile)
+    setObjectPreviewUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [imageFile])
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     const trimmedTitle = title.trim()
-    const trimmedImage = image.trim()
     const trimmedDesc = description.trim()
     if (!trimmedTitle) {
       setError('Введите название товара')
       return
     }
-    if (!trimmedImage) {
-      setError('Укажите путь или URL картинки')
+    if (!imageFile) {
+      setError('Прикрепите файл изображения')
       return
     }
     if (!trimmedDesc) {
-      setError('Краткое описание не может быть пустым')
+      setError('Описание не может быть пустым')
       return
     }
     const price = Number(priceInput.replace(/\s/g, '').replace(',', '.'))
@@ -78,20 +96,37 @@ export function SellerProductCreateDialog({
       return
     }
     setError(null)
-    const id = `seller-new-${crypto.randomUUID()}`
-    onCreate({
-      id,
-      title: trimmedTitle,
-      image: trimmedImage,
-      description: trimmedDesc,
-      longDescription: longDescription.trim() || undefined,
-      price: Math.round(price),
-      stock,
-    })
-    onOpenChange(false)
-  }
 
-  const previewSrc = image.trim()
+    let imageStr: string
+    try {
+      const { relativeUrl } = await uploadProductImage(imageFile).unwrap()
+      imageStr = productImageUrlFromUploadResponse(relativeUrl)
+    } catch {
+      setError(
+        'Не удалось загрузить файл. Проверьте формат (jpg, png, webp, gif) и роль продавца.'
+      )
+      return
+    }
+
+    const id = `seller-new-${crypto.randomUUID()}`
+    try {
+      await Promise.resolve(
+        onCreate({
+          id,
+          title: trimmedTitle,
+          image: imageStr,
+          description: trimmedDesc,
+          price: Math.round(price),
+          stock,
+        })
+      )
+      onOpenChange(false)
+    } catch {
+      setError(
+        'Не удалось сохранить товар. Проверьте вход как продавец и уникальность названия.'
+      )
+    }
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -99,7 +134,8 @@ export function SellerProductCreateDialog({
         <DialogHeader>
           <DialogTitle>Новый товар</DialogTitle>
           <DialogDescription className="text-left">
-            Заполните поля. Данные сохраняются только в этой сессии на панели продавца
+            Товар сохраняется на сервере. Изображение загружается файлом (jpg,
+            png, webp, gif).
           </DialogDescription>
         </DialogHeader>
         <form id={formId} onSubmit={handleSubmit} className="space-y-4">
@@ -114,44 +150,38 @@ export function SellerProductCreateDialog({
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor={`${formId}-image`}>Картинка (путь или URL)</Label>
+            <Label htmlFor={`${formId}-image-file`}>Изображение (файл)</Label>
             <Input
-              id={`${formId}-image`}
-              value={image}
-              onChange={(e) => setImage(e.target.value)}
-              placeholder="/images/example.png"
-              autoComplete="off"
+              id={`${formId}-image-file`}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif"
+              onChange={(e) => {
+                const f = e.target.files?.[0] ?? null
+                setImageFile(f)
+              }}
+              className="cursor-pointer"
             />
             <div className="overflow-hidden rounded-lg border bg-muted/40">
-              {previewSrc ? (
+              {objectPreviewUrl ? (
                 <img
-                  key={previewSrc}
-                  src={previewSrc}
+                  key={objectPreviewUrl}
+                  src={objectPreviewUrl}
                   alt="Превью"
                   className="h-auto max-h-[200px] w-full object-cover"
                 />
               ) : (
                 <div className="flex min-h-[120px] items-center justify-center px-4 text-center text-sm text-muted-foreground">
-                  Превью появится после ввода адреса картинки
+                  Превью появится после выбора файла
                 </div>
               )}
             </div>
           </div>
           <div className="space-y-2">
-            <Label htmlFor={`${formId}-desc`}>Краткое описание (на карточке)</Label>
+            <Label htmlFor={`${formId}-desc`}>Описание</Label>
             <textarea
               id={`${formId}-desc`}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className={cn(textareaClass, 'min-h-[72px]')}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor={`${formId}-long`}>Полное описание</Label>
-            <textarea
-              id={`${formId}-long`}
-              value={longDescription}
-              onChange={(e) => setLongDescription(e.target.value)}
               className={textareaClass}
             />
           </div>
@@ -183,11 +213,15 @@ export function SellerProductCreateDialog({
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
         </form>
         <DialogFooter className="gap-2 sm:gap-0">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+          >
             Отмена
           </Button>
-          <Button type="submit" form={formId}>
-            Добавить
+          <Button type="submit" form={formId} disabled={uploading}>
+            {uploading ? 'Загрузка…' : 'Добавить'}
           </Button>
         </DialogFooter>
       </DialogContent>

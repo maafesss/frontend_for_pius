@@ -1,11 +1,16 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { User, Shield } from 'lucide-react'
-import { MOCK_PROFILE } from '@shared/config/mockData'
+import {
+  useChangePasswordMutation,
+  useGetMeProfileQuery,
+  useUpdateMeProfileMutation,
+} from '@shared/api/marketplaceApi'
+import { getApiErrorMessage } from '@shared/lib/getApiErrorMessage'
 
 type SettingsTab = 'personal' | 'privacy'
 
@@ -16,15 +21,31 @@ const SETTINGS_TABS: { id: SettingsTab; label: string; icon: typeof User }[] = [
 
 export function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>('personal')
-  const [name, setName] = useState(MOCK_PROFILE.fullName)
-  const [email, setEmail] = useState(MOCK_PROFILE.email)
-  const [phone, setPhone] = useState(MOCK_PROFILE.phone)
+  const { data: profile, isLoading, isError } = useGetMeProfileQuery()
+  const [updateMeProfile, { isLoading: savingProfile }] =
+    useUpdateMeProfileMutation()
+  const [changePassword, { isLoading: savingPassword }] =
+    useChangePasswordMutation()
+
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [passwordError, setPasswordError] = useState('')
   const [personalSuccess, setPersonalSuccess] = useState(false)
+  const [personalError, setPersonalError] = useState('')
   const [passwordSuccess, setPasswordSuccess] = useState(false)
+
+  /* eslint-disable react-hooks/set-state-in-effect -- синхронизация полей с профилем API */
+  useEffect(() => {
+    if (!profile) return
+    setName(profile.fullName?.trim() || profile.username)
+    setEmail(profile.email?.trim() ?? '')
+    setPhone(profile.phone?.trim() ?? '')
+  }, [profile])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -62,52 +83,97 @@ export function SettingsPage() {
                 <CardTitle>Личные данные</CardTitle>
               </CardHeader>
               <CardContent>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    setPersonalSuccess(true)
-                    setTimeout(() => setPersonalSuccess(false), 3000)
-                  }}
-                  className="space-y-4"
-                >
-                  <div className="space-y-2">
-                    <Label htmlFor="name">Имя</Label>
-                    <Input
-                      id="name"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="Иван Иванов"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="email">Почта</Label>
-                    <Input
-                      id="email"
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="example@mail.ru"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="phone">Номер телефона</Label>
-                    <Input
-                      id="phone"
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+7 (999) 123-45-67"
-                    />
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <Button type="submit">Сохранить</Button>
-                    {personalSuccess && (
-                      <span className="text-sm text-green-600 dark:text-green-400">
-                        Данные сохранены
-                      </span>
+                {isLoading ? (
+                  <p className="text-sm text-muted-foreground">
+                    Загрузка профиля…
+                  </p>
+                ) : isError ? (
+                  <p className="text-sm text-destructive">
+                    Не удалось загрузить профиль. Проверьте авторизацию и API.
+                  </p>
+                ) : (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault()
+                      setPersonalError('')
+                      setPersonalSuccess(false)
+                      const trimmed = name.trim()
+                      if (!trimmed) {
+                        setPersonalError('Укажите имя')
+                        return
+                      }
+                      try {
+                        await updateMeProfile({
+                          fullName: trimmed,
+                          email: email.trim() || null,
+                          phone: phone.trim() || null,
+                        }).unwrap()
+                        setPersonalSuccess(true)
+                        setTimeout(() => setPersonalSuccess(false), 3000)
+                      } catch {
+                        setPersonalError(
+                          'Не удалось сохранить. Попробуйте позже.'
+                        )
+                      }
+                    }}
+                    className="space-y-4"
+                  >
+                    {profile && (
+                      <p className="text-sm text-muted-foreground">
+                        Логин:{' '}
+                        <span className="font-medium text-foreground">
+                          {profile.username}
+                        </span>
+                      </p>
                     )}
-                  </div>
-                </form>
+                    <div className="space-y-2">
+                      <Label htmlFor="name">Имя</Label>
+                      <Input
+                        id="name"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="Как к вам обращаться"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="email">Почта</Label>
+                      <Input
+                        id="email"
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        autoComplete="email"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="phone">Номер телефона</Label>
+                      <Input
+                        id="phone"
+                        type="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="+7 …"
+                        autoComplete="tel"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button type="submit" disabled={savingProfile}>
+                        {savingProfile ? 'Сохранение…' : 'Сохранить'}
+                      </Button>
+                      {personalSuccess && (
+                        <span className="text-sm text-green-600 dark:text-green-400">
+                          Профиль сохранён
+                        </span>
+                      )}
+                      {personalError && (
+                        <span className="text-sm text-destructive">
+                          {personalError}
+                        </span>
+                      )}
+                    </div>
+                  </form>
+                )}
               </CardContent>
             </Card>
           )}
@@ -118,9 +184,14 @@ export function SettingsPage() {
               </CardHeader>
               <CardContent>
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault()
                     setPasswordError('')
+                    setPasswordSuccess(false)
+                    if (!currentPassword) {
+                      setPasswordError('Введите текущий пароль')
+                      return
+                    }
                     if (newPassword.length < 6) {
                       setPasswordError('Пароль должен быть не менее 6 символов')
                       return
@@ -129,11 +200,24 @@ export function SettingsPage() {
                       setPasswordError('Пароли не совпадают')
                       return
                     }
-                    setPasswordSuccess(true)
-                    setCurrentPassword('')
-                    setNewPassword('')
-                    setConfirmPassword('')
-                    setTimeout(() => setPasswordSuccess(false), 3000)
+                    try {
+                      await changePassword({
+                        currentPassword,
+                        newPassword,
+                      }).unwrap()
+                      setPasswordSuccess(true)
+                      setCurrentPassword('')
+                      setNewPassword('')
+                      setConfirmPassword('')
+                      setTimeout(() => setPasswordSuccess(false), 3000)
+                    } catch (err) {
+                      setPasswordError(
+                        getApiErrorMessage(
+                          err,
+                          'Не удалось сменить пароль. Попробуйте позже.'
+                        )
+                      )
+                    }
                   }}
                   className="space-y-4"
                 >
@@ -161,7 +245,9 @@ export function SettingsPage() {
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="confirm-password">Подтвердите новый пароль</Label>
+                    <Label htmlFor="confirm-password">
+                      Подтвердите новый пароль
+                    </Label>
                     <Input
                       id="confirm-password"
                       type="password"
@@ -175,14 +261,14 @@ export function SettingsPage() {
                   {passwordError && (
                     <p className="text-sm text-destructive">{passwordError}</p>
                   )}
-                  <div className="flex items-center gap-3">
-                    <Button type="submit">Сменить пароль</Button>
-                    {passwordSuccess && (
-                      <span className="text-sm text-green-600 dark:text-green-400">
-                        Пароль успешно изменён
-                      </span>
-                    )}
-                  </div>
+                  {passwordSuccess && (
+                    <p className="text-sm text-green-600 dark:text-green-400">
+                      Пароль изменён
+                    </p>
+                  )}
+                  <Button type="submit" disabled={savingPassword}>
+                    {savingPassword ? 'Сохранение…' : 'Сменить пароль'}
+                  </Button>
                 </form>
               </CardContent>
             </Card>

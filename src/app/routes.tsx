@@ -8,9 +8,9 @@ import { LoginPage } from '@pages/login'
 import { AboutPage } from '@pages/about'
 import { DashboardPage } from '@pages/dashboard'
 import { SettingsPage } from '@pages/settings'
+import { PaymentReturnPage } from '@pages/payment-return'
 import { SellerDashboardPage } from '@pages/seller/dashboard'
 import { SellerOrdersPage } from '@pages/seller/orders'
-import { SellerSettingsPage } from '@pages/seller/settings'
 import { ROUTES } from '@shared/config/routes'
 
 export const router = createBrowserRouter([
@@ -29,6 +29,10 @@ export const router = createBrowserRouter([
       {
         path: ROUTES.CART,
         element: <CartPage />,
+      },
+      {
+        path: ROUTES.PAYMENT_RETURN,
+        element: <PaymentReturnPage />,
       },
       {
         path: ROUTES.LOGIN,
@@ -65,10 +69,6 @@ export const router = createBrowserRouter([
           {
             path: 'orders',
             element: <SellerOrdersPage />,
-          },
-          {
-            path: 'settings',
-            element: <SellerSettingsPage />,
           },
           {
             path: 'new',

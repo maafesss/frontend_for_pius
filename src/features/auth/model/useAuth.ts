@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { baseApi } from '@shared/api/baseApi'
 import { useAppDispatch, useAppSelector } from '@shared/store'
 import {
   login as loginAction,
@@ -8,6 +9,7 @@ import {
 
 export function useAuth() {
   const dispatch = useAppDispatch()
+  const authStatus = useAppSelector((state) => state.auth.authStatus)
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated)
   const role = useAppSelector((state) => state.auth.role)
 
@@ -17,7 +19,11 @@ export function useAuth() {
     },
     [dispatch]
   )
-  const logout = useCallback(() => dispatch(logoutAction()), [dispatch])
+  const logout = useCallback(() => {
+    localStorage.removeItem('token')
+    dispatch(baseApi.util.resetApiState())
+    dispatch(logoutAction())
+  }, [dispatch])
 
-  return { isAuthenticated, role, login, logout }
+  return { authStatus, isAuthenticated, role, login, logout }
 }

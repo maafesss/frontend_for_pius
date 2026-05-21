@@ -1,6 +1,7 @@
 import { Outlet, useLocation } from 'react-router-dom'
 import { ROUTES } from '@shared/config/routes'
 import { Navbar } from '@widgets/navbar'
+import { AssistantChatWidget } from '@widgets/assistant-chat'
 import { Footer } from './Footer'
 
 export function Layout() {
@@ -14,6 +15,7 @@ export function Layout() {
         <Outlet />
       </main>
       {!hideFooter && <Footer />}
+      <AssistantChatWidget />
     </div>
   )
 }

@@ -6,6 +6,8 @@ export interface CartItem {
   description: string
   image: string
   price: number
+  /** Числовой id товара на бэкенде (для POST /buy_product/{id}) */
+  productId?: number
 }
 
 interface CartState {
@@ -28,7 +30,9 @@ export const cartSlice = createSlice({
       if (idx >= 0) {
         const id = state.items[idx]!.id
         state.items.splice(idx, 1)
-        state.paymentSelectedIds = state.paymentSelectedIds.filter((x) => x !== id)
+        state.paymentSelectedIds = state.paymentSelectedIds.filter(
+          (x) => x !== id
+        )
       } else {
         state.items.push(action.payload)
         if (!state.paymentSelectedIds.includes(action.payload.id)) {
@@ -39,12 +43,16 @@ export const cartSlice = createSlice({
     removeFromCart: (state, action: PayloadAction<string>) => {
       const id = action.payload
       state.items = state.items.filter((i) => i.id !== id)
-      state.paymentSelectedIds = state.paymentSelectedIds.filter((x) => x !== id)
+      state.paymentSelectedIds = state.paymentSelectedIds.filter(
+        (x) => x !== id
+      )
     },
     removeManyFromCart: (state, action: PayloadAction<string[]>) => {
       const drop = new Set(action.payload)
       state.items = state.items.filter((i) => !drop.has(i.id))
-      state.paymentSelectedIds = state.paymentSelectedIds.filter((id) => !drop.has(id))
+      state.paymentSelectedIds = state.paymentSelectedIds.filter(
+        (id) => !drop.has(id)
+      )
     },
     togglePaymentSelected: (state, action: PayloadAction<string>) => {
       const id = action.payload

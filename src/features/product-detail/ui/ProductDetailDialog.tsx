@@ -27,21 +27,27 @@ type ProductDetailDialogProps = {
 }
 
 function toCartPayload(p: CatalogProduct) {
+  const productId = /^\d+$/.test(p.id) ? Number(p.id) : undefined
   return {
     id: p.id,
     title: p.title,
     description: p.description,
     image: p.image,
     price: p.price,
+    productId,
   }
 }
 
-export function ProductDetailDialog({ product, open, onOpenChange }: ProductDetailDialogProps) {
+export function ProductDetailDialog({
+  product,
+  open,
+  onOpenChange,
+}: ProductDetailDialogProps) {
   const dispatch = useAppDispatch()
   const inCart = useAppSelector((s) =>
     product ? s.cart.items.some((i) => i.id === product.id) : false
   )
-  const body = product ? product.longDescription ?? product.description : ''
+  const body = product ? (product.longDescription ?? product.description) : ''
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -58,8 +64,12 @@ export function ProductDetailDialog({ product, open, onOpenChange }: ProductDeta
                 className="h-auto w-full max-h-[260px] object-cover"
               />
             </div>
-            <p className="text-lg font-semibold text-primary">{formatRub(product.price)}</p>
-            <DialogDescription className="text-left text-sm leading-relaxed">{body}</DialogDescription>
+            <p className="text-lg font-semibold text-primary">
+              {formatRub(product.price)}
+            </p>
+            <DialogDescription className="text-left text-sm leading-relaxed">
+              {body}
+            </DialogDescription>
           </div>
           <DialogFooter className="gap-2 sm:gap-0">
             <Button

@@ -1,29 +1,12 @@
 import { useState } from 'react'
 import { MessageCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { cn } from '@/lib/utils'
-
-const MOCK_MESSAGES = [
-  {
-    id: '1',
-    from: 'buyer',
-    text: 'Здравствуйте! Когда будет отправлен заказ SO-1042?',
-    time: '10:24',
-  },
-  {
-    id: '2',
-    from: 'buyer',
-    text: 'Нужна доставка до вечера пятницы, это возможно?',
-    time: '10:26',
-  },
-  {
-    id: '3',
-    from: 'buyer',
-    text: 'Можно ли поменять адрес на пункт выдачи?',
-    time: '11:02',
-  },
-]
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 
 export function SellerSupportChat() {
   const [open, setOpen] = useState(false)
@@ -43,30 +26,16 @@ export function SellerSupportChat() {
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="right" className="flex w-full flex-col sm:max-w-md">
           <SheetHeader className="border-b pb-4 text-left">
-            <SheetTitle>Чат с покупателем</SheetTitle>
+            <SheetTitle>Сообщения по заказам</SheetTitle>
           </SheetHeader>
-          <div className="flex-1 space-y-3 overflow-y-auto py-4">
-            <p className="text-xs text-muted-foreground">
-              Сообщения по заказу <span className="font-medium text-foreground">SO-1042</span>
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 py-8 text-center text-sm text-muted-foreground">
+            <p>
+              Чат с покупателями появится после подключения сервера сообщений.
             </p>
-            {MOCK_MESSAGES.map((m) => (
-              <div
-                key={m.id}
-                className={cn(
-                  'max-w-[85%] rounded-lg px-3 py-2 text-sm',
-                  m.from === 'buyer'
-                    ? 'ml-auto bg-primary/15 text-foreground'
-                    : 'bg-muted'
-                )}
-              >
-                <p>{m.text}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{m.time}</p>
-              </div>
-            ))}
+            <p className="text-xs">
+              Демо-переписка убрана, чтобы не путать с реальными заказами.
+            </p>
           </div>
-          <p className="border-t pt-3 text-xs text-muted-foreground">
-            Мок: ответы продавца можно добавить позже
-          </p>
         </SheetContent>
       </Sheet>
     </>

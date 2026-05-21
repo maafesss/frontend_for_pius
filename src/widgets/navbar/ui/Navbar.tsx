@@ -1,5 +1,6 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '@features/auth'
+import { useGetMeProfileQuery } from '@shared/api/marketplaceApi'
 import { useTheme, type Theme } from '@shared/lib/theme'
 import { ROUTES } from '@shared/config/routes'
 import { Logo } from '@shared/ui/Logo'
@@ -20,7 +21,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import {
-  ShoppingCart,
   User,
   LogOut,
   Settings,
@@ -31,7 +31,15 @@ import {
   Sun,
 } from 'lucide-react'
 
-const SELLER_SHOP_NAME = 'Магазин «ВАМ»'
+function getInitials(name: string): string {
+  return name
+    .split(' ')
+    .map((n) => n[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()
+}
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   cn(
@@ -46,6 +54,12 @@ export function Navbar() {
   const { theme, setTheme } = useTheme()
   const navigate = useNavigate()
   const cartCount = useAppSelector((s) => s.cart.items.length)
+  const { data: buyerProfile } = useGetMeProfileQuery(undefined, {
+    skip: !isAuthenticated || role !== 'buyer',
+  })
+  const buyerInitials = getInitials(
+    buyerProfile?.fullName?.trim() || buyerProfile?.username || 'П'
+  )
 
   const handleLogout = () => {
     logout()
@@ -64,9 +78,6 @@ export function Navbar() {
               <Logo className="w-8 h-8 text-primary" />
               <span>ВАМ</span>
             </Link>
-            <span className="hidden text-sm font-medium text-muted-foreground sm:inline">
-              {SELLER_SHOP_NAME}
-            </span>
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <NavLink to={ROUTES.SELLER} end className={linkClass}>
@@ -76,10 +87,6 @@ export function Navbar() {
             <NavLink to={ROUTES.SELLER_ORDERS} className={linkClass}>
               <Package className="h-4 w-4" />
               Заказы
-            </NavLink>
-            <NavLink to={ROUTES.SELLER_SETTINGS} className={linkClass}>
-              <Settings className="h-4 w-4" />
-              Настройки
             </NavLink>
             <NavLink to={ROUTES.SELLER_NEW} className={linkClass}>
               <Sparkles className="h-4 w-4" />
@@ -99,11 +106,17 @@ export function Navbar() {
                   value={theme}
                   onValueChange={(v) => setTheme(v as Theme)}
                 >
-                  <DropdownMenuRadioItem value="light" className="cursor-pointer">
+                  <DropdownMenuRadioItem
+                    value="light"
+                    className="cursor-pointer"
+                  >
                     <Sun className="mr-2 h-4 w-4" />
                     Светлая
                   </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="dark" className="cursor-pointer">
+                  <DropdownMenuRadioItem
+                    value="dark"
+                    className="cursor-pointer"
+                  >
                     <Moon className="mr-2 h-4 w-4" />
                     Тёмная
                   </DropdownMenuRadioItem>
@@ -143,7 +156,6 @@ export function Navbar() {
           </NavLink>
           <NavLink to={ROUTES.CART} className={linkClass}>
             <span className="relative inline-flex items-center gap-1">
-              <ShoppingCart className="h-4 w-4" />
               Корзина
               {cartCount > 0 && (
                 <Badge
@@ -169,7 +181,9 @@ export function Navbar() {
                   aria-label="Меню профиля"
                 >
                   <Avatar className="h-9 w-9">
-                    <AvatarFallback className="text-xs">ПК</AvatarFallback>
+                    <AvatarFallback className="text-xs">
+                      {buyerInitials}
+                    </AvatarFallback>
                   </Avatar>
                 </Button>
               </DropdownMenuTrigger>

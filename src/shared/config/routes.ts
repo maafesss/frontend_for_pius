@@ -6,10 +6,10 @@ export const ROUTES = {
   DASHBOARD: '/dashboard',
   SETTINGS: '/settings',
   CART: '/cart',
+  PAYMENT_RETURN: '/payment/return',
   /** Панель продавца */
   SELLER: '/seller',
   SELLER_ORDERS: '/seller/orders',
-  SELLER_SETTINGS: '/seller/settings',
   /** Новинки в контексте продавца (та же страница, что /new, но под /seller) */
   SELLER_NEW: '/seller/new',
 } as const

@@ -9,6 +9,8 @@ export interface CatalogProduct {
   longDescription?: string
   image: string
   price: number
+  /** Уникальное имя товара на сервере (для корзины / оплаты) */
+  backendName?: string
 }
 
 export const NEW_PRODUCTS: CatalogProduct[] = [

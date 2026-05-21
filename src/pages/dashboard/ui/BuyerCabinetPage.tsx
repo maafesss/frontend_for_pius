@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useMemo } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -20,20 +20,20 @@ import {
 } from '@/components/ui/dialog'
 import { SectionErrorBoundary } from '@shared/ui/SectionErrorBoundary'
 import {
-  MOCK_PROFILE,
   ORDER_STATUS_LABELS,
   type BuyerProfile,
-  type DeliveryAddress,
   type Order,
   type OrderStatus,
 } from '@shared/config/mockData'
-import { useAppDispatch, useAppSelector } from '@shared/store'
-import { addBuyerOrder } from '@app/store/slices/buyerOrdersSlice'
+import {
+  useCreateMeAddressMutation,
+  useGetBuyerOrdersQuery,
+  useGetMeAddressesQuery,
+  useGetMeProfileQuery,
+} from '@shared/api/marketplaceApi'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Plus, Repeat, MessageCircle } from 'lucide-react'
-
-const DELAY_MS = 800
+import { Plus } from 'lucide-react'
 
 function formatPrice(price: number): string {
   return new Intl.NumberFormat('ru-RU', {
@@ -108,8 +108,20 @@ function ProfileSection({
           </Avatar>
           <div className="space-y-1">
             <p className="text-lg font-medium">{profile.fullName}</p>
-            <p className="text-muted-foreground">{profile.email}</p>
-            <p className="text-muted-foreground">{profile.phone}</p>
+            <p className="text-muted-foreground">
+              {profile.email || (
+                <span className="text-sm text-muted-foreground">
+                  Почта не указана
+                </span>
+              )}
+            </p>
+            <p className="text-muted-foreground">
+              {profile.phone || (
+                <span className="text-sm text-muted-foreground">
+                  Телефон не указан
+                </span>
+              )}
+            </p>
           </div>
         </div>
 
@@ -151,14 +163,10 @@ function OrdersSection({
   isLoading,
   orders,
   onOrderClick,
-  onRepeatOrder,
-  onContactSeller,
 }: {
   isLoading: boolean
   orders: Order[]
   onOrderClick: (order: Order) => void
-  onRepeatOrder: (order: Order) => void
-  onContactSeller: (order: Order) => void
 }) {
   if (isLoading) {
     return (
@@ -186,55 +194,32 @@ function OrdersSection({
               <TableHead>Номер заказа</TableHead>
               <TableHead>Дата</TableHead>
               <TableHead>Сумма</TableHead>
-              <TableHead>Статус</TableHead>
-              <TableHead className="text-right">Действие</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {orders.map((order) => (
-              <TableRow
-                key={order.id}
-                className="cursor-pointer"
-                onClick={() => onOrderClick(order)}
-              >
-                <TableCell className="font-medium">{order.number}</TableCell>
-                <TableCell>{formatDate(order.date)}</TableCell>
-                <TableCell>{formatPrice(order.amount)}</TableCell>
-                <TableCell>
-                  <span
-                    className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${
-                      order.status === 'delivered'
-                        ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
-                        : order.status === 'in_transit'
-                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400'
-                          : 'bg-slate-100 text-slate-800 dark:bg-slate-700 dark:text-slate-300'
-                    }`}
-                  >
-                    {ORDER_STATUS_LABELS[order.status as OrderStatus]}
-                  </span>
-                </TableCell>
-                <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                  <div className="flex justify-end gap-1">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => onRepeatOrder(order)}
-                    >
-                      <Repeat className="mr-1 h-4 w-4" />
-                      Повторить
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => onContactSeller(order)}
-                    >
-                      <MessageCircle className="mr-1 h-4 w-4" />
-                      Продавцу
-                    </Button>
-                  </div>
+            {orders.length === 0 ? (
+              <TableRow>
+                <TableCell
+                  colSpan={3}
+                  className="py-10 text-center text-muted-foreground"
+                >
+                  История заказов пуста. Оформите покупку в корзине — заказы
+                  появятся здесь.
                 </TableCell>
               </TableRow>
-            ))}
+            ) : (
+              orders.map((order) => (
+                <TableRow
+                  key={order.id}
+                  className="cursor-pointer"
+                  onClick={() => onOrderClick(order)}
+                >
+                  <TableCell className="font-medium">{order.number}</TableCell>
+                  <TableCell>{formatDate(order.date)}</TableCell>
+                  <TableCell>{formatPrice(order.amount)}</TableCell>
+                </TableRow>
+              ))
+            )}
           </TableBody>
         </Table>
       </CardContent>
@@ -298,11 +283,56 @@ function OrderDetailsModal({
 }
 
 // --- Main Page ---
+function mapApiOrdersToUi(
+  apiOrders: {
+    id: string
+    number: string
+    date: string
+    amount: number
+    status: string
+    sellerName: string
+    items: {
+      id: string
+      productName: string
+      quantity: number
+      price: number
+    }[]
+  }[]
+): Order[] {
+  return apiOrders.map((o) => ({
+    id: o.id,
+    number: o.number,
+    date: o.date,
+    amount: Math.round(o.amount),
+    status: (o.status === 'delivered' || o.status === 'in_transit'
+      ? o.status
+      : 'placed') as OrderStatus,
+    sellerName: o.sellerName,
+    items: o.items.map((it) => ({
+      id: it.id,
+      productName: it.productName,
+      quantity: it.quantity,
+      price: Math.round(it.price),
+    })),
+  }))
+}
+
 export function BuyerCabinetPage() {
-  const dispatch = useAppDispatch()
-  const orders = useAppSelector((s) => s.buyerOrders.orders)
-  const [profile, setProfile] = useState<BuyerProfile | null>(null)
-  const [profileLoading, setProfileLoading] = useState(true)
+  const {
+    data: apiOrders = [],
+    isLoading: ordersLoading,
+    isError: ordersError,
+  } = useGetBuyerOrdersQuery()
+  const orders = useMemo(() => mapApiOrdersToUi(apiOrders), [apiOrders])
+  const {
+    data: meProfile,
+    isLoading: profileLoading,
+    isError: profileError,
+  } = useGetMeProfileQuery()
+  const { data: apiAddresses = [], isLoading: addressesLoading } =
+    useGetMeAddressesQuery()
+  const [createAddress, { isLoading: creatingAddress }] =
+    useCreateMeAddressMutation()
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
   const [orderModalOpen, setOrderModalOpen] = useState(false)
   const [addressDialogOpen, setAddressDialogOpen] = useState(false)
@@ -314,16 +344,25 @@ export function BuyerCabinetPage() {
   const [addrDefault, setAddrDefault] = useState(false)
   const [addrFormError, setAddrFormError] = useState('')
 
-  const loadProfile = useCallback(async () => {
-    setProfileLoading(true)
-    await new Promise((r) => setTimeout(r, DELAY_MS))
-    setProfile(MOCK_PROFILE)
-    setProfileLoading(false)
-  }, [])
-
-  useEffect(() => {
-    loadProfile()
-  }, [loadProfile])
+  const profile: BuyerProfile | null = useMemo(() => {
+    if (!meProfile) return null
+    const displayName = meProfile.fullName?.trim() || meProfile.username
+    return {
+      id: meProfile.username,
+      fullName: displayName,
+      email: meProfile.email?.trim() ?? '',
+      phone: meProfile.phone?.trim() ?? '',
+      addresses: apiAddresses.map((a) => ({
+        id: String(a.id),
+        city: a.city,
+        street: a.street,
+        building: a.building,
+        apartment: a.apartment ?? undefined,
+        postalCode: a.postalCode,
+        isDefault: a.isDefault,
+      })),
+    }
+  }, [meProfile, apiAddresses])
 
   const openAddressDialog = () => {
     setAddrCity('')
@@ -336,29 +375,30 @@ export function BuyerCabinetPage() {
     setAddressDialogOpen(true)
   }
 
-  const handleSaveAddress = () => {
-    if (!addrCity.trim() || !addrStreet.trim() || !addrBuilding.trim() || !addrPostal.trim()) {
+  const handleSaveAddress = async () => {
+    if (
+      !addrCity.trim() ||
+      !addrStreet.trim() ||
+      !addrBuilding.trim() ||
+      !addrPostal.trim()
+    ) {
       setAddrFormError('Заполните город, улицу, дом и индекс')
       return
     }
-    const newAddr: DeliveryAddress = {
-      id: `a-${Date.now()}`,
-      city: addrCity.trim(),
-      street: addrStreet.trim(),
-      building: addrBuilding.trim(),
-      apartment: addrApartment.trim() || undefined,
-      postalCode: addrPostal.trim(),
-      isDefault: addrDefault,
+    setAddrFormError('')
+    try {
+      await createAddress({
+        city: addrCity.trim(),
+        street: addrStreet.trim(),
+        building: addrBuilding.trim(),
+        apartment: addrApartment.trim() || null,
+        postalCode: addrPostal.trim(),
+        isDefault: addrDefault,
+      }).unwrap()
+      setAddressDialogOpen(false)
+    } catch {
+      setAddrFormError('Не удалось сохранить адрес')
     }
-    setProfile((p) => {
-      if (!p) return p
-      let addresses = p.addresses.map((a) =>
-        addrDefault ? { ...a, isDefault: false } : a
-      )
-      addresses = [...addresses, newAddr]
-      return { ...p, addresses }
-    })
-    setAddressDialogOpen(false)
   }
 
   const handleOrderClick = (order: Order) => {
@@ -366,55 +406,42 @@ export function BuyerCabinetPage() {
     setOrderModalOpen(true)
   }
 
-  const handleRepeatOrder = (order: Order) => {
-    const ts = Date.now()
-    const clone: Order = {
-      ...order,
-      id: `o-repeat-${ts}`,
-      number: `${order.number}-П${ts.toString().slice(-4)}`,
-      date: new Date().toISOString().slice(0, 10),
-      status: 'placed',
-      items: order.items.map((it, i) => ({
-        ...it,
-        id: `${it.id}-r${ts}-${i}`,
-      })),
-    }
-    dispatch(addBuyerOrder(clone))
-  }
-
-  const handleContactSeller = (order: Order) => {
-    alert(`Написать продавцу: ${order.sellerName} (мок)`)
-  }
-
   return (
     <div className="mx-auto w-full max-w-5xl space-y-8 px-3 py-6 sm:space-y-10 sm:px-4 sm:py-8">
       <div>
         <h1 className="text-xl font-bold sm:text-2xl">Личный кабинет</h1>
-        <p className="text-sm text-muted-foreground sm:text-base">
-          Профиль и история заказов
-        </p>
       </div>
 
       <section id="profile" className="scroll-mt-8">
         <h2 className="mb-4 text-xl font-semibold">Профиль</h2>
         <SectionErrorBoundary sectionName="Профиль">
-          <ProfileSection
-            isLoading={profileLoading}
-            profile={profile}
-            onAddAddress={openAddressDialog}
-          />
+          {profileError ? (
+            <p className="text-sm text-destructive">
+              Не удалось загрузить профиль. Войдите снова или проверьте
+              доступность API.
+            </p>
+          ) : (
+            <ProfileSection
+              isLoading={profileLoading || addressesLoading}
+              profile={profile}
+              onAddAddress={openAddressDialog}
+            />
+          )}
         </SectionErrorBoundary>
       </section>
 
       <section id="orders" className="scroll-mt-8">
         <h2 className="mb-4 text-xl font-semibold">Мои заказы</h2>
         <SectionErrorBoundary sectionName="Мои заказы">
+          {ordersError ? (
+            <p className="text-sm text-destructive">
+              Не удалось загрузить заказы. Войдите снова или обновите страницу.
+            </p>
+          ) : null}
           <OrdersSection
-            isLoading={false}
+            isLoading={ordersLoading}
             orders={orders}
             onOrderClick={handleOrderClick}
-            onRepeatOrder={handleRepeatOrder}
-            onContactSeller={handleContactSeller}
           />
         </SectionErrorBoundary>
       </section>
@@ -490,14 +517,24 @@ export function BuyerCabinetPage() {
               />
               Сделать адресом по умолчанию
             </label>
-            {addrFormError && <p className="text-sm text-destructive">{addrFormError}</p>}
+            {addrFormError && (
+              <p className="text-sm text-destructive">{addrFormError}</p>
+            )}
           </div>
           <DialogFooter className="gap-2 sm:gap-0">
-            <Button type="button" variant="outline" onClick={() => setAddressDialogOpen(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setAddressDialogOpen(false)}
+            >
               Отмена
             </Button>
-            <Button type="button" onClick={handleSaveAddress}>
-              Сохранить адрес
+            <Button
+              type="button"
+              onClick={() => void handleSaveAddress()}
+              disabled={creatingAddress}
+            >
+              {creatingAddress ? 'Сохранение…' : 'Сохранить адрес'}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1,12 +1,12 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
-import { MOCK_ORDERS, type Order } from '@shared/config/mockData'
+import type { Order } from '@shared/config/mockData'
 
 interface BuyerOrdersState {
   orders: Order[]
 }
 
 const initialState: BuyerOrdersState = {
-  orders: [...MOCK_ORDERS],
+  orders: [],
 }
 
 export const buyerOrdersSlice = createSlice({

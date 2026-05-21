@@ -1,4 +1,4 @@
-import { Star } from 'lucide-react'
+import { ShoppingCart } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useAppDispatch, useAppSelector } from '@shared/store'
@@ -9,9 +9,14 @@ type ProductStarButtonProps = {
   className?: string
 }
 
-export function ProductStarButton({ product, className }: ProductStarButtonProps) {
+export function ProductStarButton({
+  product,
+  className,
+}: ProductStarButtonProps) {
   const dispatch = useAppDispatch()
-  const inCart = useAppSelector((s) => s.cart.items.some((i) => i.id === product.id))
+  const inCart = useAppSelector((s) =>
+    s.cart.items.some((i) => i.id === product.id)
+  )
 
   return (
     <Button
@@ -30,10 +35,10 @@ export function ProductStarButton({ product, className }: ProductStarButtonProps
       aria-pressed={inCart}
       aria-label={inCart ? 'Убрать из корзины' : 'Добавить в корзину'}
     >
-      <Star
+      <ShoppingCart
         className={cn(
           'h-5 w-5 transition-colors',
-          inCart ? 'fill-yellow-400 text-yellow-400' : 'text-muted-foreground'
+          inCart ? 'text-primary' : 'text-muted-foreground'
         )}
       />
     </Button>

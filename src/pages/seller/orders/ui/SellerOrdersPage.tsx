@@ -10,10 +10,9 @@ import {
 } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { postOrderStatusUpdate } from '@shared/api/sellerMockApi'
-import { SellerSupportChat } from '@widgets/seller'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useGetSellerOrdersQuery } from '@shared/api/marketplaceApi'
 import {
-  INITIAL_SELLER_ORDERS,
   SELLER_ORDER_STATUS_LABELS,
   type SellerOrder,
   type SellerOrderWorkflowStatus,
@@ -29,11 +28,27 @@ function formatMoney(n: number) {
   }).format(n)
 }
 
+function isSellerOrderStatus(s: string): s is SellerOrderWorkflowStatus {
+  return s in SELLER_ORDER_STATUS_LABELS
+}
+
 export function SellerOrdersPage() {
-  const [orders, setOrders] = useState<SellerOrder[]>(INITIAL_SELLER_ORDERS)
+  const { data: apiOrders, isLoading, isError } = useGetSellerOrdersQuery()
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
+
+  const orders: SellerOrder[] = useMemo(() => {
+    if (!apiOrders) return []
+    return apiOrders.map((o) => ({
+      id: o.id,
+      date: o.date,
+      buyerName: o.buyerName,
+      status: isSellerOrderStatus(o.status) ? o.status : 'awaiting_payment',
+      items: o.items.map((li) => ({ id: li.id, title: li.title, qty: li.qty })),
+      totalRub: o.totalRub,
+    }))
+  }, [apiOrders])
 
   const filtered = useMemo(() => {
     return orders.filter((o) => {
@@ -44,21 +59,17 @@ export function SellerOrdersPage() {
     })
   }, [orders, statusFilter, dateFrom, dateTo])
 
-  const handleStatusChange = async (orderId: string, next: SellerOrderWorkflowStatus) => {
-    const label = SELLER_ORDER_STATUS_LABELS[next]
-    await postOrderStatusUpdate(orderId, label)
-    setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? { ...o, status: next } : o))
-    )
-    alert(`Статус заказа ${orderId} изменён на «${label}» (мок POST)`)
-  }
-
   return (
     <div className="mx-auto max-w-4xl space-y-8 px-4 py-8 pb-24">
       <div>
         <h1 className="text-2xl font-bold">Управление заказами</h1>
-        <p className="text-muted-foreground">Фильтры и смена статуса заказов</p>
       </div>
+
+      {isError ? (
+        <p className="text-sm text-destructive">
+          Не удалось загрузить заказы. Войдите как продавец.
+        </p>
+      ) : null}
 
       <Card>
         <CardHeader>
@@ -104,75 +115,52 @@ export function SellerOrdersPage() {
         </CardContent>
       </Card>
 
-      <ul className="space-y-4">
-        {filtered.map((order) => (
-          <li key={order.id}>
-            <Card>
-              <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
-                <div>
-                  <CardTitle className="text-lg">{order.id}</CardTitle>
-                  <p className="text-sm text-muted-foreground">
-                    {new Date(order.date).toLocaleDateString('ru-RU')} ·{' '}
-                    {order.buyerName}
-                  </p>
-                </div>
-                <div className="flex flex-col items-end gap-2 sm:flex-row sm:items-center">
-                  <Badge variant="secondary">{formatMoney(order.totalRub)}</Badge>
-                  <div className="w-[200px]">
-                    <Select
-                      value={order.status}
-                      onValueChange={(v) =>
-                        handleStatusChange(order.id, v as SellerOrderWorkflowStatus)
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {(Object.keys(SELLER_ORDER_STATUS_LABELS) as SellerOrderWorkflowStatus[]).map(
-                          (key) => (
-                            <SelectItem key={key} value={key}>
-                              {SELLER_ORDER_STATUS_LABELS[key]}
-                            </SelectItem>
-                          )
-                        )}
-                      </SelectContent>
-                    </Select>
+      {isLoading ? (
+        <div className="space-y-4">
+          {[1, 2].map((i) => (
+            <Skeleton key={i} className="h-48 w-full rounded-lg" />
+          ))}
+        </div>
+      ) : (
+        <ul className="space-y-4">
+          {filtered.map((order) => (
+            <li key={order.id}>
+              <Card>
+                <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <CardTitle className="text-lg">{order.id}</CardTitle>
+                    <p className="text-sm text-muted-foreground">
+                      {new Date(order.date).toLocaleDateString('ru-RU')} ·{' '}
+                      {order.buyerName}
+                    </p>
                   </div>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-4 text-sm">
-                <div>
-                  <p className="font-medium text-foreground">Состав заказа</p>
-                  <ul className="mt-1 list-inside list-disc text-muted-foreground">
-                    {order.items.map((line) => (
-                      <li key={line.id}>
-                        {line.title} × {line.qty}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div>
-                  <p className="font-medium text-foreground">Адрес доставки</p>
-                  <p className="text-muted-foreground">{order.address}</p>
-                </div>
-                <div>
-                  <p className="font-medium text-foreground">Комментарий покупателя</p>
-                  <p className="text-muted-foreground">
-                    {order.comment || '—'}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-          </li>
-        ))}
-      </ul>
-
-      {filtered.length === 0 && (
-        <p className="text-center text-muted-foreground">Нет заказов по выбранным фильтрам</p>
+                  <Badge variant="secondary">
+                    {formatMoney(order.totalRub)}
+                  </Badge>
+                </CardHeader>
+                <CardContent className="space-y-4 text-sm">
+                  <div>
+                    <p className="font-medium text-foreground">Состав заказа</p>
+                    <ul className="mt-1 list-inside list-disc text-muted-foreground">
+                      {order.items.map((line) => (
+                        <li key={line.id}>
+                          {line.title} × {line.qty}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </CardContent>
+              </Card>
+            </li>
+          ))}
+        </ul>
       )}
 
-      <SellerSupportChat />
+      {!isLoading && filtered.length === 0 && (
+        <p className="text-center text-muted-foreground">
+          Нет заказов по выбранным фильтрам
+        </p>
+      )}
     </div>
   )
 }

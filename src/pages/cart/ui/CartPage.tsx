@@ -38,7 +38,10 @@ export function CartPage() {
     () => selectedItems.reduce((sum, i) => sum + i.price, 0),
     [selectedItems]
   )
-  const totalAll = useMemo(() => items.reduce((sum, i) => sum + i.price, 0), [items])
+  const totalAll = useMemo(
+    () => items.reduce((sum, i) => sum + i.price, 0),
+    [items]
+  )
 
   const handleCheckoutComplete = (order: Order, paidItemIds: string[]) => {
     dispatch(addBuyerOrder(order))
@@ -49,7 +52,6 @@ export function CartPage() {
     return (
       <div className="mx-auto w-full max-w-3xl px-0 sm:px-1">
         <h1 className="text-xl font-bold sm:text-2xl">Корзина</h1>
-        <p className="mb-6 text-sm text-muted-foreground sm:mb-8 sm:text-base">Товары в корзине</p>
         <Card>
           <CardContent className="flex flex-col items-center justify-center gap-4 px-4 py-12 text-center sm:py-16">
             <ShoppingCart className="h-14 w-14 text-muted-foreground/50 sm:h-16 sm:w-16" />
@@ -73,7 +75,12 @@ export function CartPage() {
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
         <p className="text-sm font-medium text-foreground">Выбор к оплате</p>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" size="sm" onClick={() => dispatch(selectAllPayment())}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => dispatch(selectAllPayment())}
+          >
             Выбрать товары (все)
           </Button>
           <Button
@@ -115,7 +122,9 @@ export function CartPage() {
                     <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
                       {item.description}
                     </p>
-                    <p className="mt-2 font-semibold text-primary">{formatPrice(item.price)}</p>
+                    <p className="mt-2 font-semibold text-primary">
+                      {formatPrice(item.price)}
+                    </p>
                   </div>
                   <Button
                     type="button"
@@ -136,7 +145,9 @@ export function CartPage() {
 
       <div className="mt-6 hidden items-center justify-between rounded-lg border bg-card p-4 sm:flex">
         <span className="text-lg font-semibold">Всего в корзине</span>
-        <span className="text-xl font-bold text-primary">{formatPrice(totalAll)}</span>
+        <span className="text-xl font-bold text-primary">
+          {formatPrice(totalAll)}
+        </span>
       </div>
 
       <div
@@ -146,7 +157,9 @@ export function CartPage() {
       >
         <div className="mx-auto flex max-w-3xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-xs text-muted-foreground sm:text-sm">К оплате (выбрано)</p>
+            <p className="text-xs text-muted-foreground sm:text-sm">
+              К оплате (выбрано)
+            </p>
             <p className="text-lg font-bold text-primary tabular-nums sm:text-xl">
               {formatPrice(selectedTotal)}
               <span className="ml-2 text-sm font-normal text-muted-foreground">
